@@ -1,10 +1,10 @@
 # MCP WebSearch
 
-基于 Model Context Protocol (MCP) 的 Web 搜索服务，使用最新的 **MCP Streamable HTTP** 协议 (2025-03-26)。
+基于 Model Context Protocol (MCP) 的 Web 搜索服务，使用最新的 **MCP Streamable HTTP** 协议。
 
 ## 功能特性
 
-- ✅ **MCP Streamable HTTP 协议**: 符合最新 MCP 规范 (2025-03-26)
+- ✅ **MCP Streamable HTTP 协议**: 符合最新 MCP 规范 
 - ✅ **单一端点设计**: `/mcp` 支持 POST/GET/DELETE
 - ✅ **Session 管理**: 使用 `Mcp-Session-Id` header
 - ✅ **实时消息推送**: 支持 streaming 响应

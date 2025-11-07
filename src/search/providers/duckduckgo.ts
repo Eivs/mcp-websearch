@@ -1,25 +1,16 @@
-import fetch from 'node-fetch';
-import type { SearchOptions, SearchResult } from '../types';
-import { SearchProvider } from './base';
-
-interface DuckDuckGoResult {
-  title: string;
-  href: string;
-  body: string;
-}
-
-interface DuckDuckGoResponse {
-  results?: DuckDuckGoResult[];
-}
+import * as cheerio from "cheerio";
+import fetch from "node-fetch";
+import type { SearchOptions, SearchResult } from "../types";
+import { SearchProvider } from "./base";
 
 /**
  * DuckDuckGo 搜索引擎实现
  * 使用 DuckDuckGo HTML API 进行搜索
  */
 export class DuckDuckGoProvider extends SearchProvider {
-  readonly name = 'duckduckgo';
+  readonly name = "duckduckgo";
 
-  private readonly baseUrl = 'https://html.duckduckgo.com/html/';
+  private readonly baseUrl = "https://html.duckduckgo.com/html/";
 
   /**
    * 执行 DuckDuckGo 搜索
@@ -30,15 +21,15 @@ export class DuckDuckGoProvider extends SearchProvider {
     try {
       // DuckDuckGo HTML 搜索需要 POST 请求
       const response = await fetch(this.baseUrl, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'Mozilla/5.0 (compatible; MCP-WebSearch/1.0)',
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "Mozilla/5.0 (compatible; MCP-WebSearch/1.0)",
         },
         body: new URLSearchParams({
           q: query,
-          b: '',
-          kl: 'wt-wt',
+          b: "",
+          kl: "wt-wt",
         }).toString(),
       });
 
@@ -63,31 +54,36 @@ export class DuckDuckGoProvider extends SearchProvider {
    */
   private parseHtmlResults(html: string, maxResults: number): SearchResult[] {
     const results: SearchResult[] = [];
+    const $ = cheerio.load(html);
 
-    // 使用正则表达式提取搜索结果
-    // 这是一个简化的解析器，实际生产环境建议使用 cheerio 或 jsdom
-    const resultPattern =
-      /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+    // 使用 cheerio 选择器提取搜索结果
+    const resultElements = $(".result");
 
-    let match: RegExpExecArray | null = null;
-    let count = 0;
+    resultElements.each((_, element) => {
+      if (results.length >= maxResults) {
+        return false; // 停止迭代
+      }
 
-    match = resultPattern.exec(html);
-    while (match !== null && count < maxResults) {
-      const [, url, title, snippet] = match;
+      const $element = $(element);
+
+      // 提取标题和 URL
+      const titleLink = $element.find(".result__a");
+      const title = titleLink.text().trim();
+      const url = titleLink.attr("href");
+
+      // 提取摘要
+      const snippetElement = $element.find(".result__snippet");
+      const snippet = snippetElement.text().trim();
 
       if (url && title) {
         results.push({
-          title: this.decodeHtml(title.trim()),
+          title: title,
           url: this.extractUrl(url),
-          snippet: this.decodeHtml(this.stripHtml(snippet).trim()),
+          snippet: snippet,
           source: this.name,
         });
-        count++;
       }
-
-      match = resultPattern.exec(html);
-    }
+    });
 
     return results;
   }
@@ -106,28 +102,5 @@ export class DuckDuckGoProvider extends SearchProvider {
     } catch {
       return duckUrl;
     }
-  }
-
-  /**
-   * 移除 HTML 标签
-   */
-  private stripHtml(html: string): string {
-    return html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
-  }
-
-  /**
-   * 解码 HTML 实体
-   */
-  private decodeHtml(html: string): string {
-    const entities: Record<string, string> = {
-      '&amp;': '&',
-      '&lt;': '<',
-      '&gt;': '>',
-      '&quot;': '"',
-      '&#039;': "'",
-      '&nbsp;': ' ',
-    };
-
-    return html.replace(/&[^;]+;/g, (entity) => entities[entity] || entity);
   }
 }

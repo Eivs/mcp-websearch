@@ -1,15 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import cors from '@fastify/cors';
-import rateLimit from '@fastify/rate-limit';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import Fastify from 'fastify';
-import { authHook } from './auth/middleware';
-import { rateLimitConfig } from './auth/rateLimiter';
-import { config } from './config/index';
-import { createMCPServer } from './mcp/server';
-import { AppError } from './utils/errors';
-import { logger } from './utils/logger';
+import { randomUUID } from "node:crypto";
+import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import Fastify from "fastify";
+import { authHook } from "./auth/middleware";
+import { rateLimitConfig } from "./auth/rateLimiter";
+import { config } from "./config/index";
+import { createMCPServer } from "./mcp/server";
+import { AppError } from "./utils/errors";
+import { logger } from "./utils/logger";
 
 const fastify = Fastify({
   logger: false,
@@ -30,29 +30,37 @@ fastify.register(rateLimit, rateLimitConfig);
 const transports: Record<string, StreamableHTTPServerTransport> = {};
 
 // 健康检查端点（无需认证）
-fastify.get('/health', async () => {
+fastify.get("/health", async () => {
   return {
-    status: 'ok',
+    status: "ok",
     timestamp: new Date().toISOString(),
-    service: 'mcp-websearch',
-    protocol: 'MCP Streamable HTTP',
+    service: "mcp-websearch",
+    protocol: "MCP Streamable HTTP",
     sessions: Object.keys(transports).length,
   };
 });
 
 // MCP Streamable HTTP 端点 - POST /mcp
 fastify.post(
-  '/mcp',
+  "/mcp",
   {
     onRequest: authHook,
   },
   async (request, reply) => {
-    const sessionId = request.headers['mcp-session-id'] as string | undefined;
+    const sessionId = request.headers["mcp-session-id"] as string | undefined;
 
-    logger.debug('Received MCP POST request', {
+    const bodyMethod = (() => {
+      const b = request.body;
+      if (b && typeof b === "object" && "method" in b) {
+        return (b as { method?: unknown }).method;
+      }
+      return undefined;
+    })();
+
+    logger.debug("Received MCP POST request", {
       sessionId,
       hasBody: !!request.body,
-      method: (request.body as any)?.method,
+      method: bodyMethod,
     });
 
     try {
@@ -61,19 +69,19 @@ fastify.post(
       if (sessionId && transports[sessionId]) {
         // 使用现有 transport
         transport = transports[sessionId];
-        logger.debug('Reusing existing transport', { sessionId });
+        logger.debug("Reusing existing transport", { sessionId });
       } else if (!sessionId && isInitializeRequest(request.body)) {
         // 新的初始化请求 - 创建新 transport
-        logger.info('Creating new MCP session');
+        logger.info("Creating new MCP session");
 
         transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (newSessionId: string) => {
-            logger.info('Session initialized', { sessionId: newSessionId });
+            logger.info("Session initialized", { sessionId: newSessionId });
             transports[newSessionId] = transport;
           },
           onsessionclosed: (closedSessionId: string) => {
-            logger.info('Session closed', { sessionId: closedSessionId });
+            logger.info("Session closed", { sessionId: closedSessionId });
             delete transports[closedSessionId];
           },
         });
@@ -82,7 +90,7 @@ fastify.post(
         transport.onclose = () => {
           const sid = transport.sessionId;
           if (sid && transports[sid]) {
-            logger.info('Transport closed', { sessionId: sid });
+            logger.info("Transport closed", { sessionId: sid });
             delete transports[sid];
           }
         };
@@ -96,15 +104,15 @@ fastify.post(
         return;
       } else {
         // 无效请求
-        logger.warn('Invalid MCP request', {
+        logger.warn("Invalid MCP request", {
           sessionId,
           isInit: isInitializeRequest(request.body),
         });
         return reply.code(400).send({
-          jsonrpc: '2.0',
+          jsonrpc: "2.0",
           error: {
             code: -32000,
-            message: 'Bad Request: No valid session ID provided',
+            message: "Bad Request: No valid session ID provided",
           },
           id: null,
         });
@@ -113,17 +121,17 @@ fastify.post(
       // 使用现有 transport 处理请求
       await transport.handleRequest(request.raw, reply.raw, request.body);
     } catch (error) {
-      logger.error('Error handling MCP POST request', {
-        error: error instanceof Error ? error.message : 'Unknown error',
+      logger.error("Error handling MCP POST request", {
+        error: error instanceof Error ? error.message : "Unknown error",
         sessionId,
       });
 
       if (!reply.sent) {
         return reply.code(500).send({
-          jsonrpc: '2.0',
+          jsonrpc: "2.0",
           error: {
             code: -32603,
-            message: 'Internal server error',
+            message: "Internal server error",
           },
           id: null,
         });
@@ -134,20 +142,23 @@ fastify.post(
 
 // MCP Streamable HTTP 端点 - GET /mcp (streaming 连接)
 fastify.get(
-  '/mcp',
+  "/mcp",
   {
     onRequest: authHook,
   },
   async (request, reply) => {
-    const sessionId = request.headers['mcp-session-id'] as string | undefined;
-    const lastEventId = request.headers['last-event-id'] as string | undefined;
+    const sessionId = request.headers["mcp-session-id"] as string | undefined;
+    const lastEventId = request.headers["last-event-id"] as string | undefined;
 
     if (!sessionId || !transports[sessionId]) {
-      logger.warn('Invalid session ID for GET request', { sessionId });
-      return reply.code(400).send('Invalid or missing session ID');
+      logger.warn("Invalid session ID for GET request", { sessionId });
+      return reply.code(400).send("Invalid or missing session ID");
     }
 
-    logger.info('Establishing streaming connection', { sessionId, lastEventId });
+    logger.info("Establishing streaming connection", {
+      sessionId,
+      lastEventId,
+    });
 
     const transport = transports[sessionId];
     await transport.handleRequest(request.raw, reply.raw);
@@ -156,31 +167,31 @@ fastify.get(
 
 // MCP Streamable HTTP 端点 - DELETE /mcp (终止 session)
 fastify.delete(
-  '/mcp',
+  "/mcp",
   {
     onRequest: authHook,
   },
   async (request, reply) => {
-    const sessionId = request.headers['mcp-session-id'] as string | undefined;
+    const sessionId = request.headers["mcp-session-id"] as string | undefined;
 
     if (!sessionId || !transports[sessionId]) {
-      logger.warn('Invalid session ID for DELETE request', { sessionId });
-      return reply.code(400).send('Invalid or missing session ID');
+      logger.warn("Invalid session ID for DELETE request", { sessionId });
+      return reply.code(400).send("Invalid or missing session ID");
     }
 
-    logger.info('Received session termination request', { sessionId });
+    logger.info("Received session termination request", { sessionId });
 
     try {
       const transport = transports[sessionId];
       await transport.handleRequest(request.raw, reply.raw);
     } catch (error) {
-      logger.error('Error handling session termination', {
-        error: error instanceof Error ? error.message : 'Unknown error',
+      logger.error("Error handling session termination", {
+        error: error instanceof Error ? error.message : "Unknown error",
         sessionId,
       });
 
       if (!reply.sent) {
-        return reply.code(500).send('Error processing session termination');
+        return reply.code(500).send("Error processing session termination");
       }
     }
   }
@@ -189,7 +200,7 @@ fastify.delete(
 // 404 处理
 fastify.setNotFoundHandler((request, reply) => {
   reply.code(404).send({
-    error: 'Not Found',
+    error: "Not Found",
     path: request.url,
   });
 });
@@ -197,7 +208,7 @@ fastify.setNotFoundHandler((request, reply) => {
 // 全局错误处理
 fastify.setErrorHandler((error, request, reply) => {
   if (error instanceof AppError) {
-    logger.warn('Application error', {
+    logger.warn("Application error", {
       statusCode: error.statusCode,
       message: error.message,
       path: request.url,
@@ -207,14 +218,14 @@ fastify.setErrorHandler((error, request, reply) => {
       error: error.message,
     });
   } else {
-    logger.error('Unexpected error', {
+    logger.error("Unexpected error", {
       message: error.message,
       stack: error.stack,
       path: request.url,
     });
 
     reply.code(500).send({
-      error: config.nodeEnv === 'production' ? 'Internal Server Error' : error.message,
+      error: config.nodeEnv === "production" ? "Internal Server Error" : error.message,
     });
   }
 });
@@ -224,20 +235,20 @@ const start = async () => {
   try {
     await fastify.listen({
       port: config.port,
-      host: '0.0.0.0',
+      host: config.host,
     });
 
-    logger.info('MCP WebSearch server started', {
+    logger.info("MCP WebSearch server started", {
       port: config.port,
       nodeEnv: config.nodeEnv,
-      protocol: 'MCP Streamable HTTP',
+      protocol: "MCP Streamable HTTP",
     });
-    logger.info('Endpoints:', {
-      health: `http://localhost:${config.port}/health`,
-      mcp: `http://localhost:${config.port}/mcp (POST/GET/DELETE)`,
+    logger.info("Endpoints:", {
+      health: `http://${config.host}:${config.port}/health`,
+      mcp: `http://${config.host}:${config.port}/mcp (POST/GET/DELETE)`,
     });
   } catch (err) {
-    logger.error('Failed to start server', { error: err });
+    logger.error("Failed to start server", { error: err });
     process.exit(1);
   }
 };
@@ -253,16 +264,18 @@ const gracefulShutdown = async (signal: string) => {
       await transports[sessionId].close();
       delete transports[sessionId];
     } catch (error) {
-      logger.error(`Error closing transport for session ${sessionId}`, { error });
+      logger.error(`Error closing transport for session ${sessionId}`, {
+        error,
+      });
     }
   }
 
   await fastify.close();
-  logger.info('Server closed');
+  logger.info("Server closed");
   process.exit(0);
 };
 
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 start();

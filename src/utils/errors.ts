@@ -10,25 +10,25 @@ export class AppError extends Error {
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Unauthorized') {
+  constructor(message = "Unauthorized") {
     super(401, message);
   }
 }
 
 export class BadRequestError extends AppError {
-  constructor(message = 'Bad Request') {
+  constructor(message = "Bad Request") {
     super(400, message);
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(message = 'Not Found') {
+  constructor(message = "Not Found") {
     super(404, message);
   }
 }
 
 export class TooManyRequestsError extends AppError {
-  constructor(message = 'Too Many Requests') {
+  constructor(message = "Too Many Requests") {
     super(429, message);
   }
 }

@@ -1,4 +1,4 @@
-import type { SearchOptions, SearchResponse, SearchResult } from '../types';
+import type { SearchOptions, SearchResponse, SearchResult } from "../types";
 
 /**
  * 搜索引擎基类
@@ -34,7 +34,7 @@ export abstract class SearchProvider {
     const timeout = options?.timeout || 10000;
 
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('Search timeout')), timeout);
+      setTimeout(() => reject(new Error("Search timeout")), timeout);
     });
 
     try {

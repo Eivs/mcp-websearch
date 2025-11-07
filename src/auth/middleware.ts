@@ -1,7 +1,7 @@
-import type { FastifyReply, FastifyRequest } from 'fastify';
-import { config } from '../config/index';
-import { UnauthorizedError } from '../utils/errors';
-import { logger } from '../utils/logger';
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { config } from "../config/index";
+import { UnauthorizedError } from "../utils/errors";
+import { logger } from "../utils/logger";
 
 /**
  * Fastify 认证钩子
@@ -13,31 +13,31 @@ export async function authHook(request: FastifyRequest, reply: FastifyReply): Pr
   try {
     // 从 header 中获取 token
     const authHeader = request.headers.authorization;
-    const bearerToken = authHeader?.startsWith('Bearer ')
-      ? authHeader.replace('Bearer ', '')
+    const bearerToken = authHeader?.startsWith("Bearer ")
+      ? authHeader.replace("Bearer ", "")
       : undefined;
-    const apiKeyToken = request.headers['x-api-key'] as string | undefined;
+    const apiKeyToken = request.headers["x-api-key"] as string | undefined;
 
     const token = bearerToken || apiKeyToken;
 
     if (!token) {
-      logger.warn('Authentication failed: No token provided', {
+      logger.warn("Authentication failed: No token provided", {
         ip: request.ip,
         path: request.url,
       });
-      throw new UnauthorizedError('No authentication token provided');
+      throw new UnauthorizedError("No authentication token provided");
     }
 
     // 验证 token
     if (!config.apiTokens.includes(token)) {
-      logger.warn('Authentication failed: Invalid token', {
+      logger.warn("Authentication failed: Invalid token", {
         ip: request.ip,
         path: request.url,
       });
-      throw new UnauthorizedError('Invalid authentication token');
+      throw new UnauthorizedError("Invalid authentication token");
     }
 
-    logger.debug('Authentication successful', {
+    logger.debug("Authentication successful", {
       ip: request.ip,
       path: request.url,
     });
